@@ -1,0 +1,30 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Environment
+.env
+.env.*
+!.env.example
+!.env.local.example
+
+# Next.js
+node_modules/
+.next/
+out/
+dist/
+
+# Dataset
+PlateVision-Dataset.zip
+Plat-Nomor-Kendaraan-Indonesia-12/
+
+# Model cadangan
+backend/models/best-lama.pt
+
+# Editor
+.vscode/
+.idea/
+.DS_Store
