@@ -1,4 +1,3 @@
-
 import json
 import re
 from pathlib import Path
@@ -638,6 +637,10 @@ with st.form("plate_form"):
         key="plate_input",
         placeholder="Contoh: BD 1812 CK",
         help="Masukkan huruf depan, angka, dan seri belakang."
+    )
+
+    st.caption(
+        "Ketik manual atau isi otomatis dari hasil pembacaan foto."
     )
 
     submit_plate = st.form_submit_button(
