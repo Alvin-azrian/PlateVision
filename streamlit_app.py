@@ -27,57 +27,51 @@ st.set_page_config(
 
 
 # ==========================================
-# CSS TAMPILAN
+# CSS
 # ==========================================
 
 st.markdown("""
 <style>
-    .block-container {
-        max-width: 1250px;
-        padding-top: 2rem;
-        padding-bottom: 3rem;
-    }
+.block-container {
+    max-width: 1250px;
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+}
 
-    .main-title {
-        text-align: center;
-        font-size: 38px;
-        font-weight: 700;
-        margin-bottom: 5px;
-    }
+.main-title {
+    text-align: center;
+    font-size: 38px;
+    font-weight: 700;
+    margin-bottom: 5px;
+}
 
-    .subtitle {
-        text-align: center;
-        color: #888888;
-        margin-bottom: 25px;
-    }
+.subtitle {
+    text-align: center;
+    color: #888888;
+    margin-bottom: 25px;
+}
 
-    div.stButton > button[kind="primary"] {
-        background-color: #2563EB;
-        color: white;
-        border: none;
-        border-radius: 9px;
-        min-height: 48px;
-        font-weight: 600;
-    }
+div.stButton > button[kind="primary"] {
+    background-color: #2563EB;
+    color: white;
+    border: none;
+    border-radius: 9px;
+    min-height: 46px;
+    font-weight: 600;
+}
 
-    div.stButton > button[kind="primary"]:hover {
-        background-color: #1D4ED8;
-        color: white;
-        border: none;
-    }
+div.stButton > button[kind="primary"]:hover {
+    background-color: #1D4ED8;
+    color: white;
+    border: none;
+}
 
-    .result-card {
-        padding: 15px;
-        border-radius: 10px;
-        border: 1px solid rgba(128,128,128,0.25);
-        margin-bottom: 12px;
-    }
-
-    @media (max-width: 768px) {
-        .main-title {
-            font-size: 28px;
-        }
-    }
+.result-card {
+    padding: 15px;
+    border-radius: 10px;
+    border: 1px solid rgba(128,128,128,0.25);
+    margin-bottom: 12px;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -102,6 +96,10 @@ def load_services():
     if DATA_PATH.exists():
         with open(DATA_PATH, "r", encoding="utf-8") as file:
             regions = json.load(file)
+    else:
+        raise FileNotFoundError(
+            f"File data wilayah tidak ditemukan: {DATA_PATH}"
+        )
 
     return model, reader, regions
 
@@ -157,28 +155,6 @@ def parse_plate(text, regions):
                     "normalized": f"{prefix}{number}{suffix}"
                 }
 
-    for prefix in prefixes:
-
-        if clean.endswith(prefix):
-
-            remainder = clean[:-len(prefix)]
-
-            match = re.fullmatch(
-                r"([0-9]{1,4})([A-Z]{0,3})",
-                remainder
-            )
-
-            if match:
-
-                number, suffix = match.groups()
-
-                return {
-                    "prefix": prefix,
-                    "number": number,
-                    "suffix": suffix,
-                    "normalized": f"{prefix}{number}{suffix}"
-                }
-
     return None
 
 
@@ -189,7 +165,10 @@ def format_plate(text, regions):
     if not parsed:
         return normalize_plate(text)
 
-    result = f"{parsed['prefix']} {parsed['number']}"
+    result = (
+        f"{parsed['prefix']} "
+        f"{parsed['number']}"
+    )
 
     if parsed["suffix"]:
         result += f" {parsed['suffix']}"
@@ -422,7 +401,7 @@ def extract_main_line(results, image_height, regions):
 
 
 # ==========================================
-# OCR UTAMA
+# OCR PLAT
 # ==========================================
 
 def read_plate(crop, reader, regions):
@@ -430,7 +409,7 @@ def read_plate(crop, reader, regions):
     variants = preprocess_plate(crop)
     candidates = []
 
-    for index, image in enumerate(variants, start=1):
+    for image in variants:
 
         try:
 
@@ -490,7 +469,7 @@ def read_plate(crop, reader, regions):
 
 
 # ==========================================
-# DETEKSI PLAT
+# DETEKSI PLAT DARI FOTO
 # ==========================================
 
 def detect_plates(image, model, reader, regions):
@@ -516,8 +495,6 @@ def detect_plates(image, model, reader, regions):
             x1, y1, x2, y2 = [
                 int(v) for v in box.xyxy[0].tolist()
             ]
-
-            confidence = float(box.conf[0])
 
             x1 = max(0, x1)
             y1 = max(0, y1)
@@ -551,38 +528,32 @@ def detect_plates(image, model, reader, regions):
             if crop.size == 0:
                 continue
 
-            plate_text, ocr_confidence = read_plate(
+            plate_text, _ = read_plate(
                 crop,
                 reader,
                 regions
             )
 
-            parsed = parse_plate(plate_text, regions)
+            parsed = parse_plate(
+                plate_text,
+                regions
+            )
 
             if parsed:
-
                 formatted_text = format_plate(
                     plate_text,
                     regions
                 )
-
-                region = lookup_region(
-                    plate_text,
-                    regions
-                )
-
-                label = formatted_text
-
             else:
-
-                formatted_text = normalize_plate(plate_text)
-                region = None
-
-                label = (
-                    formatted_text
-                    if formatted_text
-                    else "TEKS BELUM TERBACA"
+                formatted_text = normalize_plate(
+                    plate_text
                 )
+
+            label = (
+                formatted_text
+                if formatted_text
+                else "TEKS BELUM TERBACA"
+            )
 
             cv2.rectangle(
                 annotated,
@@ -603,16 +574,34 @@ def detect_plates(image, model, reader, regions):
             )
 
             detections.append({
-                "plate_text": formatted_text,
-                "region": region,
-                "box": [x1, y1, x2, y2]
+                "plate_text": formatted_text
             })
 
     return annotated, detections
 
 
 # ==========================================
-# TAMPILAN UTAMA
+# SESSION STATE
+# ==========================================
+
+if "plate_input" not in st.session_state:
+    st.session_state.plate_input = ""
+
+if "region_result" not in st.session_state:
+    st.session_state.region_result = None
+
+if "annotated_image" not in st.session_state:
+    st.session_state.annotated_image = None
+
+if "detections" not in st.session_state:
+    st.session_state.detections = None
+
+if "last_uploaded_bytes" not in st.session_state:
+    st.session_state.last_uploaded_bytes = None
+
+
+# ==========================================
+# HEADER
 # ==========================================
 
 st.markdown(
@@ -629,7 +618,124 @@ st.markdown(
 
 st.divider()
 
-st.subheader("Unggah Gambar Kendaraan")
+
+# ==========================================
+# FORM NOMOR PLAT
+# LANGSUNG MUNCUL SAAT APLIKASI DIBUKA
+# ==========================================
+
+st.subheader("📝 Masukkan Nomor Plat Kendaraan")
+
+st.write(
+    "Ketik nomor plat secara manual atau unggah foto "
+    "agar sistem membacanya secara otomatis."
+)
+
+with st.form("plate_form"):
+
+    plate_input = st.text_input(
+        "Nomor Plat Kendaraan",
+        key="plate_input",
+        placeholder="Contoh: BD 1812 CK",
+        help="Masukkan huruf depan, angka, dan seri belakang."
+    )
+
+    submit_plate = st.form_submit_button(
+        "🔍 Deteksi Wilayah Plat",
+        type="primary",
+        width="stretch"
+    )
+
+if submit_plate:
+
+    clean_plate = normalize_plate(plate_input)
+
+    if not clean_plate:
+
+        st.session_state.region_result = None
+        st.error("Silakan masukkan nomor plat terlebih dahulu.")
+
+    else:
+
+        try:
+
+            _, _, regions = load_services()
+
+            result = lookup_region(
+                clean_plate,
+                regions
+            )
+
+            if result:
+
+                st.session_state.region_result = {
+                    "plate": format_plate(clean_plate, regions),
+                    "region": result
+                }
+
+            else:
+
+                st.session_state.region_result = None
+
+                st.warning(
+                    "Nomor plat belum dapat dikenali. "
+                    "Periksa kembali tulisan yang dimasukkan."
+                )
+
+        except Exception as error:
+
+            st.session_state.region_result = None
+
+            st.error(
+                f"Gagal memproses nomor plat: {error}"
+            )
+
+
+# ==========================================
+# HASIL WILAYAH
+# ==========================================
+
+if st.session_state.region_result:
+
+    result = st.session_state.region_result
+    region = result["region"]
+
+    st.divider()
+    st.subheader("📍 Informasi Wilayah Plat")
+
+    st.success(
+        f"Nomor plat berhasil diproses: {result['plate']}"
+    )
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        st.markdown("**Provinsi**")
+
+        st.info(region["province"])
+
+    with col2:
+
+        st.markdown("**Kabupaten/Kota**")
+
+        st.info(region["city"])
+
+    st.caption(region["note"])
+
+
+# ==========================================
+# UPLOAD FOTO OPSIONAL
+# ==========================================
+
+st.divider()
+
+st.subheader("📷 Atau Unggah Gambar Kendaraan")
+
+st.write(
+    "Bagian ini opsional. Kamu tetap bisa menggunakan "
+    "PlateVision hanya dengan mengetik nomor plat di atas."
+)
 
 uploaded_file = st.file_uploader(
     "Pilih gambar kendaraan",
@@ -657,18 +763,13 @@ if uploaded_file is not None:
 
     else:
 
-        # Reset hasil jika gambar berubah
-        if st.session_state.get("last_uploaded_bytes") != image_bytes:
+        # Reset hasil ketika foto berubah
+        if st.session_state.last_uploaded_bytes != image_bytes:
 
             st.session_state.last_uploaded_bytes = image_bytes
             st.session_state.annotated_image = None
             st.session_state.detections = None
 
-        # ==================================
-        # GAMBAR BERSEBELAHAN
-        # ==================================
-
-        st.divider()
         st.subheader("Perbandingan Gambar")
 
         col1, col2 = st.columns(2, gap="large")
@@ -689,7 +790,7 @@ if uploaded_file is not None:
 
             st.markdown("**Hasil Deteksi PlateVision**")
 
-            if st.session_state.get("annotated_image") is not None:
+            if st.session_state.annotated_image is not None:
 
                 st.image(
                     cv2.cvtColor(
@@ -702,22 +803,18 @@ if uploaded_file is not None:
             else:
 
                 st.info(
-                    "Hasil deteksi akan muncul setelah tombol ditekan."
+                    "Hasil deteksi akan muncul setelah foto diproses."
                 )
 
         # ==================================
-        # TOMBOL DI BAWAH GAMBAR
+        # TOMBOL BACA PLAT DARI FOTO
         # ==================================
 
-        st.write("")
-
-        detect_button = st.button(
-            "🔍 Deteksi Plat Nomor",
+        if st.button(
+            "📷 Baca Plat dari Foto",
             type="primary",
             width="stretch"
-        )
-
-        if detect_button:
+        ):
 
             try:
 
@@ -728,7 +825,7 @@ if uploaded_file is not None:
                     model, reader, regions = load_services()
 
                 with st.spinner(
-                    "Sedang mendeteksi plat nomor..."
+                    "Mendeteksi dan membaca plat nomor..."
                 ):
 
                     annotated, detections = detect_plates(
@@ -741,74 +838,66 @@ if uploaded_file is not None:
                 st.session_state.annotated_image = annotated
                 st.session_state.detections = detections
 
+                if detections:
+
+                    # Gunakan hasil deteksi pertama
+                    detected_plate = detections[0]["plate_text"]
+
+                    if detected_plate:
+
+                        st.session_state.plate_input = detected_plate
+                        st.session_state.region_result = None
+
                 st.rerun()
 
             except Exception as error:
 
                 st.error(
-                    f"Terjadi kesalahan: {error}"
+                    f"Terjadi kesalahan saat membaca foto: {error}"
                 )
 
         # ==================================
-        # HASIL DETEKSI
+        # HASIL OCR FOTO
         # ==================================
 
-        detections = st.session_state.get("detections")
-
-        if detections is not None:
+        if st.session_state.detections is not None:
 
             st.divider()
-            st.subheader("Hasil Deteksi")
+            st.subheader("Hasil Pembacaan Foto")
 
-            if detections:
+            if st.session_state.detections:
 
                 st.success(
-                    f"Berhasil mendeteksi {len(detections)} area plat nomor."
+                    f"Berhasil mendeteksi "
+                    f"{len(st.session_state.detections)} area plat."
                 )
 
-                for index, result in enumerate(
-                    detections,
+                for index, detection in enumerate(
+                    st.session_state.detections,
                     start=1
                 ):
 
-                    with st.container(border=True):
+                    st.write(
+                        f"**Plat {index}:** "
+                        f"{detection['plate_text'] or 'Belum terbaca'}"
+                    )
 
-                        st.markdown(
-                            f"### Plat Nomor {index}"
-                        )
-
-                        st.write(
-                            f"**Nomor Plat:** "
-                            f"{result['plate_text'] or 'Belum terbaca'}"
-                        )
-
-                        region = result["region"]
-
-                        if region:
-
-                            st.write(
-                                f"**Provinsi:** {region['province']}"
-                            )
-
-                            st.write(
-                                f"**Kabupaten/Kota:** {region['city']}"
-                            )
-
-                            st.caption(region["note"])
-
-                        else:
-
-                            st.warning(
-                                "Informasi wilayah belum tersedia "
-                                "atau nomor plat belum valid."
-                            )
+                st.info(
+                    "Hasil pembacaan foto dimasukkan ke form nomor plat. "
+                    "Silakan periksa dan koreksi jika diperlukan, "
+                    "kemudian tekan Deteksi Wilayah Plat."
+                )
 
             else:
 
                 st.warning(
-                    "YOLO belum menemukan objek plat nomor."
+                    "Plat nomor belum berhasil ditemukan pada gambar."
                 )
 
+
+# ==========================================
+# FOOTER
+# ==========================================
 
 st.divider()
 
