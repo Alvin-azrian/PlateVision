@@ -619,15 +619,184 @@ st.divider()
 
 
 # ==========================================
-# FORM NOMOR PLAT
-# LANGSUNG MUNCUL SAAT APLIKASI DIBUKA
+# UPLOAD GAMBAR KENDARAAN
 # ==========================================
 
-st.subheader("📝 Masukkan Nomor Plat Kendaraan")
+st.subheader("📷 Masukkan Gambar Kendaraan")
 
 st.write(
-    "Ketik nomor plat secara manual atau unggah foto "
-    "agar sistem membacanya secara otomatis."
+    "Unggah gambar kendaraan untuk membaca nomor plat "
+    "secara otomatis. Kamu juga bisa melewati bagian ini "
+    "dan mengetik nomor plat secara manual."
+)
+
+uploaded_file = st.file_uploader(
+    "Pilih gambar kendaraan",
+    type=["jpg", "jpeg", "png"]
+)
+
+image = None
+image_bytes = None
+
+if uploaded_file is not None:
+
+    image_bytes = uploaded_file.getvalue()
+
+    file_bytes = np.frombuffer(
+        image_bytes,
+        np.uint8
+    )
+
+    image = cv2.imdecode(
+        file_bytes,
+        cv2.IMREAD_COLOR
+    )
+
+    if image is None:
+
+        st.error("Gambar tidak dapat dibaca.")
+
+    else:
+
+        if st.session_state.last_uploaded_bytes != image_bytes:
+
+            st.session_state.last_uploaded_bytes = image_bytes
+            st.session_state.annotated_image = None
+            st.session_state.detections = None
+
+        st.image(
+            cv2.cvtColor(
+                image,
+                cv2.COLOR_BGR2RGB
+            ),
+            caption="Gambar kendaraan yang diunggah",
+            width="stretch"
+        )
+
+
+# ==========================================
+# TOMBOL BACA PLAT DARI FOTO
+# ==========================================
+
+if st.button(
+    "📷 Baca Plat dari Foto",
+    type="primary",
+    width="stretch",
+    disabled=uploaded_file is None
+):
+
+    try:
+
+        with st.spinner(
+            "Memuat model YOLO dan EasyOCR..."
+        ):
+
+            model, reader, regions = load_services()
+
+        with st.spinner(
+            "Mendeteksi dan membaca plat nomor..."
+        ):
+
+            annotated, detections = detect_plates(
+                image,
+                model,
+                reader,
+                regions
+            )
+
+        st.session_state.annotated_image = annotated
+        st.session_state.detections = detections
+
+        if detections:
+
+            detected_plate = detections[0]["plate_text"]
+
+            if detected_plate:
+
+                st.session_state.plate_input = detected_plate
+                st.session_state.region_result = None
+
+        st.rerun()
+
+    except Exception as error:
+
+        st.error(
+            f"Terjadi kesalahan saat membaca foto: {error}"
+        )
+
+
+# ==========================================
+# HASIL DETEKSI GAMBAR
+# ==========================================
+
+if st.session_state.annotated_image is not None:
+
+    st.subheader("Hasil Deteksi PlateVision")
+
+    col1, col2 = st.columns(2, gap="large")
+
+    with col1:
+
+        st.markdown("**Gambar Asli**")
+
+        if image is not None:
+
+            st.image(
+                cv2.cvtColor(
+                    image,
+                    cv2.COLOR_BGR2RGB
+                ),
+                width="stretch"
+            )
+
+    with col2:
+
+        st.markdown("**Hasil Deteksi**")
+
+        st.image(
+            cv2.cvtColor(
+                st.session_state.annotated_image,
+                cv2.COLOR_BGR2RGB
+            ),
+            width="stretch"
+        )
+
+    if st.session_state.detections:
+
+        st.success(
+            f"Berhasil mendeteksi "
+            f"{len(st.session_state.detections)} area plat."
+        )
+
+        for index, detection in enumerate(
+            st.session_state.detections,
+            start=1
+        ):
+
+            st.write(
+                f"**Plat {index}:** "
+                f"{detection['plate_text'] or 'Belum terbaca'}"
+            )
+
+    else:
+
+        st.warning(
+            "Plat nomor belum berhasil ditemukan pada gambar."
+        )
+
+
+# ==========================================
+# FORM NOMOR PLAT
+# MANUAL ATAU OTOMATIS DARI OCR
+# ==========================================
+
+st.divider()
+
+st.subheader("📝 Nomor Plat Kendaraan")
+
+st.write(
+    "Masukkan nomor plat secara manual atau gunakan "
+    "hasil pembacaan foto yang sudah dimasukkan otomatis."
 )
 
 with st.form("plate_form"):
@@ -644,10 +813,15 @@ with st.form("plate_form"):
     )
 
     submit_plate = st.form_submit_button(
-        "🔍 Deteksi Wilayah Plat",
+        "🔍 Cek Nomor Plat",
         type="primary",
         width="stretch"
     )
+
+
+# ==========================================
+# PROSES PENCARIAN WILAYAH
+# ==========================================
 
 if submit_plate:
 
@@ -656,7 +830,10 @@ if submit_plate:
     if not clean_plate:
 
         st.session_state.region_result = None
-        st.error("Silakan masukkan nomor plat terlebih dahulu.")
+
+        st.error(
+            "Silakan masukkan nomor plat terlebih dahulu."
+        )
 
     else:
 
@@ -672,7 +849,10 @@ if submit_plate:
             if result:
 
                 st.session_state.region_result = {
-                    "plate": format_plate(clean_plate, regions),
+                    "plate": format_plate(
+                        clean_plate,
+                        regions
+                    ),
                     "region": result
                 }
 
@@ -695,7 +875,7 @@ if submit_plate:
 
 
 # ==========================================
-# HASIL WILAYAH
+# HASIL INFORMASI WILAYAH
 # ==========================================
 
 if st.session_state.region_result:
@@ -704,6 +884,7 @@ if st.session_state.region_result:
     region = result["region"]
 
     st.divider()
+
     st.subheader("📍 Informasi Wilayah Plat")
 
     st.success(
@@ -725,177 +906,6 @@ if st.session_state.region_result:
         st.info(region["city"])
 
     st.caption(region["note"])
-
-
-# ==========================================
-# UPLOAD FOTO OPSIONAL
-# ==========================================
-
-st.divider()
-
-st.subheader("📷 Atau Unggah Gambar Kendaraan")
-
-st.write(
-    "Bagian ini opsional. Kamu tetap bisa menggunakan "
-    "PlateVision hanya dengan mengetik nomor plat di atas."
-)
-
-uploaded_file = st.file_uploader(
-    "Pilih gambar kendaraan",
-    type=["jpg", "jpeg", "png"]
-)
-
-
-if uploaded_file is not None:
-
-    image_bytes = uploaded_file.getvalue()
-
-    file_bytes = np.frombuffer(
-        image_bytes,
-        np.uint8
-    )
-
-    image = cv2.imdecode(
-        file_bytes,
-        cv2.IMREAD_COLOR
-    )
-
-    if image is None:
-
-        st.error("Gambar tidak dapat dibaca.")
-
-    else:
-
-        # Reset hasil ketika foto berubah
-        if st.session_state.last_uploaded_bytes != image_bytes:
-
-            st.session_state.last_uploaded_bytes = image_bytes
-            st.session_state.annotated_image = None
-            st.session_state.detections = None
-
-        st.subheader("Perbandingan Gambar")
-
-        col1, col2 = st.columns(2, gap="large")
-
-        with col1:
-
-            st.markdown("**Gambar Asli**")
-
-            st.image(
-                cv2.cvtColor(
-                    image,
-                    cv2.COLOR_BGR2RGB
-                ),
-                width="stretch"
-            )
-
-        with col2:
-
-            st.markdown("**Hasil Deteksi PlateVision**")
-
-            if st.session_state.annotated_image is not None:
-
-                st.image(
-                    cv2.cvtColor(
-                        st.session_state.annotated_image,
-                        cv2.COLOR_BGR2RGB
-                    ),
-                    width="stretch"
-                )
-
-            else:
-
-                st.info(
-                    "Hasil deteksi akan muncul setelah foto diproses."
-                )
-
-        # ==================================
-        # TOMBOL BACA PLAT DARI FOTO
-        # ==================================
-
-        if st.button(
-            "📷 Baca Plat dari Foto",
-            type="primary",
-            width="stretch"
-        ):
-
-            try:
-
-                with st.spinner(
-                    "Memuat model YOLO dan EasyOCR..."
-                ):
-
-                    model, reader, regions = load_services()
-
-                with st.spinner(
-                    "Mendeteksi dan membaca plat nomor..."
-                ):
-
-                    annotated, detections = detect_plates(
-                        image,
-                        model,
-                        reader,
-                        regions
-                    )
-
-                st.session_state.annotated_image = annotated
-                st.session_state.detections = detections
-
-                if detections:
-
-                    # Gunakan hasil deteksi pertama
-                    detected_plate = detections[0]["plate_text"]
-
-                    if detected_plate:
-
-                        st.session_state.plate_input = detected_plate
-                        st.session_state.region_result = None
-
-                st.rerun()
-
-            except Exception as error:
-
-                st.error(
-                    f"Terjadi kesalahan saat membaca foto: {error}"
-                )
-
-        # ==================================
-        # HASIL OCR FOTO
-        # ==================================
-
-        if st.session_state.detections is not None:
-
-            st.divider()
-            st.subheader("Hasil Pembacaan Foto")
-
-            if st.session_state.detections:
-
-                st.success(
-                    f"Berhasil mendeteksi "
-                    f"{len(st.session_state.detections)} area plat."
-                )
-
-                for index, detection in enumerate(
-                    st.session_state.detections,
-                    start=1
-                ):
-
-                    st.write(
-                        f"**Plat {index}:** "
-                        f"{detection['plate_text'] or 'Belum terbaca'}"
-                    )
-
-                st.info(
-                    "Hasil pembacaan foto dimasukkan ke form nomor plat. "
-                    "Silakan periksa dan koreksi jika diperlukan, "
-                    "kemudian tekan Deteksi Wilayah Plat."
-                )
-
-            else:
-
-                st.warning(
-                    "Plat nomor belum berhasil ditemukan pada gambar."
-                )
 
 
 # ==========================================
