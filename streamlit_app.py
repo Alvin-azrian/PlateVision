@@ -25,6 +25,47 @@ st.set_page_config(
     layout="wide"
 )
 
+# CSS tampilan
+st.markdown("""
+<style>
+    .block-container {
+        max-width: 1250px;
+        padding-top: 2rem;
+        padding-bottom: 3rem;
+    }
+
+    .main-title {
+        text-align: center;
+        font-size: 38px;
+        font-weight: 700;
+        margin-bottom: 5px;
+    }
+
+    .subtitle {
+        text-align: center;
+        color: #888888;
+        margin-bottom: 30px;
+    }
+
+    .result-card {
+        padding: 18px;
+        border: 1px solid rgba(128,128,128,0.25);
+        border-radius: 12px;
+        margin-bottom: 15px;
+    }
+
+    .result-card p {
+        margin-bottom: 9px;
+    }
+
+    @media (max-width: 768px) {
+        .main-title {
+            font-size: 28px;
+        }
+    }
+</style>
+""", unsafe_allow_html=True)
+
 
 # ==========================================
 # LOAD MODEL DAN DATA
@@ -462,8 +503,6 @@ def detect_plates(image, model, reader, regions):
                 int(v) for v in box.xyxy[0].tolist()
             ]
 
-            confidence = float(box.conf[0])
-
             x1 = max(0, x1)
             y1 = max(0, y1)
             x2 = min(width, x2)
@@ -549,8 +588,6 @@ def detect_plates(image, model, reader, regions):
 
             detections.append({
                 "plate_text": formatted_text,
-                "confidence": confidence,
-                "ocr_confidence": ocr_confidence,
                 "region": region,
                 "box": [x1, y1, x2, y2]
             })
@@ -559,28 +596,36 @@ def detect_plates(image, model, reader, regions):
 
 
 # ==========================================
-# TAMPILAN STREAMLIT
+# TAMPILAN UTAMA
 # ==========================================
 
-st.title("🚘 PlateVision")
-st.subheader("Sistem Deteksi dan Pengenalan Plat Nomor Kendaraan")
+st.markdown(
+    '<div class="main-title">🚘 PlateVision</div>',
+    unsafe_allow_html=True
+)
 
-st.write(
-    "Unggah gambar kendaraan untuk mendeteksi "
-    "plat nomor dan mengetahui informasi wilayahnya."
+st.markdown(
+    '<div class="subtitle">Sistem Deteksi dan Pengenalan Plat Nomor Kendaraan Indonesia</div>',
+    unsafe_allow_html=True
 )
 
 st.divider()
+
+st.subheader("Unggah Gambar Kendaraan")
 
 uploaded_file = st.file_uploader(
     "Pilih gambar kendaraan",
     type=["jpg", "jpeg", "png"]
 )
 
+
 if uploaded_file is not None:
 
+    image_bytes = uploaded_file.getvalue()
+
+    # Membaca gambar
     file_bytes = np.frombuffer(
-        uploaded_file.getvalue(),
+        image_bytes,
         np.uint8
     )
 
@@ -595,17 +640,21 @@ if uploaded_file is not None:
 
     else:
 
-        st.image(
-            cv2.cvtColor(image, cv2.COLOR_BGR2RGB),
-            caption="Gambar kendaraan",
-            use_container_width=True
-        )
+        # Reset hasil jika gambar berubah
+        if st.session_state.get("last_uploaded_bytes") != image_bytes:
 
-        if st.button(
+            st.session_state.last_uploaded_bytes = image_bytes
+            st.session_state.annotated_image = None
+            st.session_state.detections = None
+
+        # Tombol deteksi
+        detect_button = st.button(
             "🔍 Deteksi Plat Nomor",
             type="primary",
             use_container_width=True
-        ):
+        )
+
+        if detect_button:
 
             try:
 
@@ -626,43 +675,86 @@ if uploaded_file is not None:
                         regions
                     )
 
-                st.divider()
-                st.header("Hasil Deteksi")
+                st.session_state.annotated_image = annotated
+                st.session_state.detections = detections
+
+            except Exception as error:
+
+                st.error(
+                    f"Terjadi kesalahan: {error}"
+                )
+
+        # ==================================
+        # GAMBAR BERSEBELAHAN
+        # ==================================
+
+        st.divider()
+        st.subheader("Perbandingan Gambar")
+
+        col1, col2 = st.columns(2, gap="large")
+
+        with col1:
+
+            st.markdown("**Gambar Asli**")
+
+            st.image(
+                cv2.cvtColor(
+                    image,
+                    cv2.COLOR_BGR2RGB
+                ),
+                width=520
+            )
+
+        with col2:
+
+            st.markdown("**Hasil Deteksi PlateVision**")
+
+            if st.session_state.get("annotated_image") is not None:
 
                 st.image(
                     cv2.cvtColor(
-                        annotated,
+                        st.session_state.annotated_image,
                         cv2.COLOR_BGR2RGB
                     ),
-                    caption="Hasil deteksi PlateVision",
-                    use_container_width=True
+                    width=520
                 )
 
-                if detections:
+            else:
 
-                    st.success(
-                        f"Berhasil mendeteksi {len(detections)} area plat nomor."
-                    )
+                st.info(
+                    "Hasil deteksi akan ditampilkan di sini."
+                )
 
-                    for index, result in enumerate(
-                        detections,
-                        start=1
-                    ):
+        # ==================================
+        # INFORMASI HASIL DETEKSI
+        # ==================================
 
-                        st.subheader(
-                            f"Plat Nomor {index}"
+        detections = st.session_state.get("detections")
+
+        if detections is not None:
+
+            st.divider()
+            st.subheader("Hasil Deteksi")
+
+            if detections:
+
+                st.success(
+                    f"Berhasil mendeteksi {len(detections)} area plat nomor."
+                )
+
+                for index, result in enumerate(
+                    detections,
+                    start=1
+                ):
+
+                    with st.container(border=True):
+
+                        st.markdown(
+                            f"### Plat Nomor {index}"
                         )
 
                         st.write(
                             f"**Nomor Plat:** {result['plate_text'] or 'Belum terbaca'}"
-                        )
-
-                        st.write(
-                            f"**Confidence YOLO:** {result['confidence']:.2%}"
-                        )
-
-                        st.write(
-                            f"**Confidence OCR:** {result['ocr_confidence']:.2%}"
                         )
 
                         region = result["region"]
@@ -686,20 +778,21 @@ if uploaded_file is not None:
                                 "atau nomor plat belum valid."
                             )
 
-                        st.divider()
+            else:
 
-                else:
-
-                    st.warning(
-                        "YOLO belum menemukan objek plat nomor."
-                    )
-
-            except Exception as error:
-
-                st.error(
-                    f"Terjadi kesalahan: {error}"
+                st.warning(
+                    "YOLO belum menemukan objek plat nomor."
                 )
 
+else:
+
+    st.info(
+        "Silakan unggah gambar kendaraan terlebih dahulu."
+    )
+
+
+st.divider()
+
 st.caption(
-    "PlateVision — Deteksi Plat Nomor Kendaraan Indonesia"
+    "PlateVision — Sistem Deteksi dan Pengenalan Plat Nomor Kendaraan Indonesia"
 )
