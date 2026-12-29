@@ -1,1 +1,705 @@
 
+import json
+import re
+from pathlib import Path
+
+import cv2
+import easyocr
+import numpy as np
+import streamlit as st
+from ultralytics import YOLO
+
+
+# ==========================================
+# KONFIGURASI
+# ==========================================
+
+BASE_DIR = Path(__file__).resolve().parent
+
+MODEL_PATH = BASE_DIR / "backend" / "models" / "best.pt"
+DATA_PATH = BASE_DIR / "backend" / "data" / "region_codes.json"
+
+st.set_page_config(
+    page_title="PlateVision",
+    page_icon="🚘",
+    layout="wide"
+)
+
+
+# ==========================================
+# LOAD MODEL DAN DATA
+# ==========================================
+
+@st.cache_resource
+def load_services():
+
+    if not MODEL_PATH.exists():
+        raise FileNotFoundError(
+            f"Model tidak ditemukan: {MODEL_PATH}"
+        )
+
+    model = YOLO(str(MODEL_PATH))
+    reader = easyocr.Reader(["en"], gpu=False)
+
+    regions = {}
+
+    if DATA_PATH.exists():
+        with open(DATA_PATH, "r", encoding="utf-8") as file:
+            regions = json.load(file)
+
+    return model, reader, regions
+
+
+# ==========================================
+# NORMALISASI PLAT
+# ==========================================
+
+def normalize_plate(text):
+
+    if not text:
+        return ""
+
+    return re.sub(
+        r"[^A-Z0-9]",
+        "",
+        str(text).upper()
+    )
+
+
+def parse_plate(text, regions):
+
+    clean = normalize_plate(text)
+
+    if not clean:
+        return None
+
+    prefixes = sorted(
+        regions.keys(),
+        key=len,
+        reverse=True
+    )
+
+    for prefix in prefixes:
+
+        if clean.startswith(prefix):
+
+            remainder = clean[len(prefix):]
+
+            match = re.fullmatch(
+                r"([0-9]{1,4})([A-Z]{0,3})",
+                remainder
+            )
+
+            if match:
+
+                number, suffix = match.groups()
+
+                return {
+                    "prefix": prefix,
+                    "number": number,
+                    "suffix": suffix,
+                    "normalized": f"{prefix}{number}{suffix}"
+                }
+
+    for prefix in prefixes:
+
+        if clean.endswith(prefix):
+
+            remainder = clean[:-len(prefix)]
+
+            match = re.fullmatch(
+                r"([0-9]{1,4})([A-Z]{0,3})",
+                remainder
+            )
+
+            if match:
+
+                number, suffix = match.groups()
+
+                return {
+                    "prefix": prefix,
+                    "number": number,
+                    "suffix": suffix,
+                    "normalized": f"{prefix}{number}{suffix}"
+                }
+
+    return None
+
+
+def format_plate(text, regions):
+
+    parsed = parse_plate(text, regions)
+
+    if not parsed:
+        return normalize_plate(text)
+
+    result = f"{parsed['prefix']} {parsed['number']}"
+
+    if parsed["suffix"]:
+        result += f" {parsed['suffix']}"
+
+    return result
+
+
+# ==========================================
+# PENCARIAN WILAYAH
+# ==========================================
+
+def lookup_region(plate, regions):
+
+    parsed = parse_plate(plate, regions)
+
+    if not parsed:
+        return None
+
+    prefix = parsed["prefix"]
+    region_data = regions.get(prefix)
+
+    if not region_data:
+        return None
+
+    suffix = parsed.get("suffix", "")
+    series_code = suffix[0] if suffix else ""
+
+    series_data = region_data.get("series", {})
+    city = series_data.get(series_code)
+
+    if city:
+
+        note = (
+            f"Kabupaten/kota dikenali berdasarkan "
+            f"kode seri {series_code}."
+        )
+
+    else:
+
+        city = region_data.get(
+            "city",
+            "Belum dapat dipastikan"
+        )
+
+        note = (
+            "Kode provinsi dikenali, tetapi "
+            "kabupaten/kota belum dapat dipastikan."
+        )
+
+    return {
+        "prefix": prefix,
+        "province": region_data.get(
+            "province",
+            "Belum diketahui"
+        ),
+        "city": city,
+        "series_code": series_code,
+        "coverage": region_data.get("coverage", []),
+        "note": note
+    }
+
+
+# ==========================================
+# PREPROCESSING OCR
+# ==========================================
+
+def preprocess_plate(crop):
+
+    variants = []
+
+    if crop is None or crop.size == 0:
+        return variants
+
+    height, width = crop.shape[:2]
+
+    if height < 5 or width < 10:
+        return variants
+
+    scale = max(
+        3,
+        min(5, 1200 // max(width, 1))
+    )
+
+    resized = cv2.resize(
+        crop,
+        None,
+        fx=scale,
+        fy=scale,
+        interpolation=cv2.INTER_CUBIC
+    )
+
+    variants.append(resized)
+
+    gray = cv2.cvtColor(
+        resized,
+        cv2.COLOR_BGR2GRAY
+    )
+
+    variants.append(gray)
+
+    clahe = cv2.createCLAHE(
+        clipLimit=2.0,
+        tileGridSize=(8, 8)
+    )
+
+    enhanced = clahe.apply(gray)
+    variants.append(enhanced)
+
+    _, threshold = cv2.threshold(
+        enhanced,
+        0,
+        255,
+        cv2.THRESH_BINARY + cv2.THRESH_OTSU
+    )
+
+    variants.append(threshold)
+
+    return variants
+
+
+# ==========================================
+# MEMBACA BARIS UTAMA PLAT
+# ==========================================
+
+def extract_main_line(results, image_height, regions):
+
+    if not results:
+        return "", 0.0
+
+    items = []
+
+    for item in results:
+
+        points, text, confidence = item
+
+        text = normalize_plate(text)
+
+        if not text:
+            continue
+
+        y_values = [point[1] for point in points]
+        x_values = [point[0] for point in points]
+
+        center_y = sum(y_values) / len(y_values)
+        center_x = sum(x_values) / len(x_values)
+
+        items.append({
+            "text": text,
+            "confidence": float(confidence),
+            "center_y": center_y,
+            "center_x": center_x,
+            "height": max(y_values) - min(y_values)
+        })
+
+    if not items:
+        return "", 0.0
+
+    lines = []
+
+    for item in sorted(
+        items,
+        key=lambda x: x["center_y"]
+    ):
+
+        matched = False
+
+        for line in lines:
+
+            average_y = sum(
+                x["center_y"] for x in line
+            ) / len(line)
+
+            tolerance = max(
+                image_height * 0.12,
+                item["height"] * 0.8
+            )
+
+            if abs(item["center_y"] - average_y) <= tolerance:
+                line.append(item)
+                matched = True
+                break
+
+        if not matched:
+            lines.append([item])
+
+    candidates = []
+
+    for line in lines:
+
+        line = sorted(
+            line,
+            key=lambda x: x["center_x"]
+        )
+
+        text = "".join(
+            item["text"] for item in line
+        )
+
+        confidence = sum(
+            item["confidence"] for item in line
+        ) / len(line)
+
+        parsed = parse_plate(text, regions)
+
+        score = confidence
+
+        if parsed:
+            score += 2.0
+
+        if 6 <= len(text) <= 9:
+            score += 0.5
+
+        candidates.append({
+            "text": text,
+            "confidence": confidence,
+            "score": score
+        })
+
+    if not candidates:
+        return "", 0.0
+
+    candidates.sort(
+        key=lambda x: x["score"],
+        reverse=True
+    )
+
+    best = candidates[0]
+
+    return best["text"], best["confidence"]
+
+
+# ==========================================
+# OCR UTAMA
+# ==========================================
+
+def read_plate(crop, reader, regions):
+
+    variants = preprocess_plate(crop)
+
+    candidates = []
+
+    for index, image in enumerate(variants, start=1):
+
+        try:
+
+            results = reader.readtext(
+                image,
+                detail=1,
+                paragraph=False,
+                allowlist="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+                decoder="greedy",
+                text_threshold=0.6,
+                low_text=0.4,
+                link_threshold=0.4
+            )
+
+            if not results:
+                continue
+
+            text, confidence = extract_main_line(
+                results,
+                image.shape[0],
+                regions
+            )
+
+            if not text:
+                continue
+
+            parsed = parse_plate(text, regions)
+
+            score = confidence
+
+            if parsed:
+                score += 2.0
+
+            if len(text) > 9:
+                score -= 1.0
+
+            candidates.append({
+                "text": text,
+                "confidence": confidence,
+                "score": score
+            })
+
+        except Exception as error:
+            print("[OCR ERROR]", error)
+
+    if not candidates:
+        return "", 0.0
+
+    candidates.sort(
+        key=lambda x: x["score"],
+        reverse=True
+    )
+
+    best = candidates[0]
+
+    return best["text"], best["confidence"]
+
+
+# ==========================================
+# DETEKSI PLAT
+# ==========================================
+
+def detect_plates(image, model, reader, regions):
+
+    height, width = image.shape[:2]
+
+    predictions = model.predict(
+        image,
+        imgsz=1280,
+        conf=0.15,
+        iou=0.45,
+        max_det=10,
+        verbose=False
+    )
+
+    detections = []
+    annotated = image.copy()
+
+    for pred in predictions:
+
+        for box in pred.boxes:
+
+            x1, y1, x2, y2 = [
+                int(v) for v in box.xyxy[0].tolist()
+            ]
+
+            confidence = float(box.conf[0])
+
+            x1 = max(0, x1)
+            y1 = max(0, y1)
+            x2 = min(width, x2)
+            y2 = min(height, y2)
+
+            box_width = x2 - x1
+            box_height = y2 - y1
+
+            if box_width <= 0 or box_height <= 0:
+                continue
+
+            ratio = box_width / max(box_height, 1)
+
+            if ratio < 1.0 or ratio > 8.0:
+                continue
+
+            margin_x = int(box_width * 0.30)
+            margin_y = int(box_height * 0.15)
+
+            crop_x1 = max(0, x1 - margin_x)
+            crop_y1 = max(0, y1 - margin_y)
+            crop_x2 = min(width, x2 + margin_x)
+            crop_y2 = min(height, y2 + margin_y)
+
+            crop = image[
+                crop_y1:crop_y2,
+                crop_x1:crop_x2
+            ]
+
+            if crop.size == 0:
+                continue
+
+            plate_text, ocr_confidence = read_plate(
+                crop,
+                reader,
+                regions
+            )
+
+            parsed = parse_plate(plate_text, regions)
+
+            if parsed:
+
+                formatted_text = format_plate(
+                    plate_text,
+                    regions
+                )
+
+                region = lookup_region(
+                    plate_text,
+                    regions
+                )
+
+                label = formatted_text
+
+            else:
+
+                formatted_text = normalize_plate(plate_text)
+                region = None
+
+                label = (
+                    formatted_text
+                    if formatted_text
+                    else "TEKS BELUM TERBACA"
+                )
+
+            cv2.rectangle(
+                annotated,
+                (x1, y1),
+                (x2, y2),
+                (0, 165, 255),
+                3
+            )
+
+            cv2.putText(
+                annotated,
+                label,
+                (x1, max(25, y1 - 10)),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.7,
+                (0, 165, 255),
+                2
+            )
+
+            detections.append({
+                "plate_text": formatted_text,
+                "confidence": confidence,
+                "ocr_confidence": ocr_confidence,
+                "region": region,
+                "box": [x1, y1, x2, y2]
+            })
+
+    return annotated, detections
+
+
+# ==========================================
+# TAMPILAN STREAMLIT
+# ==========================================
+
+st.title("🚘 PlateVision")
+st.subheader("Sistem Deteksi dan Pengenalan Plat Nomor Kendaraan")
+
+st.write(
+    "Unggah gambar kendaraan untuk mendeteksi "
+    "plat nomor dan mengetahui informasi wilayahnya."
+)
+
+st.divider()
+
+uploaded_file = st.file_uploader(
+    "Pilih gambar kendaraan",
+    type=["jpg", "jpeg", "png"]
+)
+
+if uploaded_file is not None:
+
+    file_bytes = np.frombuffer(
+        uploaded_file.getvalue(),
+        np.uint8
+    )
+
+    image = cv2.imdecode(
+        file_bytes,
+        cv2.IMREAD_COLOR
+    )
+
+    if image is None:
+
+        st.error("Gambar tidak dapat dibaca.")
+
+    else:
+
+        st.image(
+            cv2.cvtColor(image, cv2.COLOR_BGR2RGB),
+            caption="Gambar kendaraan",
+            use_container_width=True
+        )
+
+        if st.button(
+            "🔍 Deteksi Plat Nomor",
+            type="primary",
+            use_container_width=True
+        ):
+
+            try:
+
+                with st.spinner(
+                    "Memuat model YOLO dan EasyOCR..."
+                ):
+
+                    model, reader, regions = load_services()
+
+                with st.spinner(
+                    "Sedang mendeteksi plat nomor..."
+                ):
+
+                    annotated, detections = detect_plates(
+                        image,
+                        model,
+                        reader,
+                        regions
+                    )
+
+                st.divider()
+                st.header("Hasil Deteksi")
+
+                st.image(
+                    cv2.cvtColor(
+                        annotated,
+                        cv2.COLOR_BGR2RGB
+                    ),
+                    caption="Hasil deteksi PlateVision",
+                    use_container_width=True
+                )
+
+                if detections:
+
+                    st.success(
+                        f"Berhasil mendeteksi {len(detections)} area plat nomor."
+                    )
+
+                    for index, result in enumerate(
+                        detections,
+                        start=1
+                    ):
+
+                        st.subheader(
+                            f"Plat Nomor {index}"
+                        )
+
+                        st.write(
+                            f"**Nomor Plat:** {result['plate_text'] or 'Belum terbaca'}"
+                        )
+
+                        st.write(
+                            f"**Confidence YOLO:** {result['confidence']:.2%}"
+                        )
+
+                        st.write(
+                            f"**Confidence OCR:** {result['ocr_confidence']:.2%}"
+                        )
+
+                        region = result["region"]
+
+                        if region:
+
+                            st.write(
+                                f"**Provinsi:** {region['province']}"
+                            )
+
+                            st.write(
+                                f"**Kabupaten/Kota:** {region['city']}"
+                            )
+
+                            st.caption(region["note"])
+
+                        else:
+
+                            st.warning(
+                                "Informasi wilayah belum tersedia "
+                                "atau nomor plat belum valid."
+                            )
+
+                        st.divider()
+
+                else:
+
+                    st.warning(
+                        "YOLO belum menemukan objek plat nomor."
+                    )
+
+            except Exception as error:
+
+                st.error(
+                    f"Terjadi kesalahan: {error}"
+                )
+
+st.caption(
+    "PlateVision — Deteksi Plat Nomor Kendaraan Indonesia"
+)
