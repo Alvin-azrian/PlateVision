@@ -883,52 +883,6 @@ if submit_plate:
                 f"Gagal memproses nomor plat: {error}"
             )
 
-
-# ==========================================
-# HASIL PEMBACAAN OCR
-# ==========================================
-
-if st.session_state.detections is not None:
-
-    st.divider()
-    st.subheader("📋 Hasil Pembacaan Foto")
-
-    if st.session_state.detections:
-
-        st.success(
-            f"Berhasil mendeteksi "
-            f"{len(st.session_state.detections)} area plat."
-        )
-
-        for index, detection in enumerate(
-            st.session_state.detections,
-            start=1
-        ):
-
-            plate_text = (
-                detection["plate_text"]
-                if detection["plate_text"]
-                else "Belum terbaca"
-            )
-
-            st.write(
-                f"**Plat {index}:** {plate_text}"
-            )
-
-        st.info(
-            "Hasil pembacaan foto telah dimasukkan ke kolom nomor plat. "
-            "Periksa kembali hasilnya, koreksi jika diperlukan, "
-            "kemudian tekan tombol Cek Nomor Plat."
-        )
-
-    else:
-
-        st.warning(
-            "Plat nomor belum berhasil ditemukan pada gambar. "
-            "Kamu bisa mencoba gambar lain atau mengetik nomor plat secara manual."
-        )
-
-
 # ==========================================
 # HASIL INFORMASI WILAYAH
 # ==========================================
