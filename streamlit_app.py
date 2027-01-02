@@ -606,19 +606,26 @@ def detect_plates(image, model, reader, regions):
 # SESSION STATE
 # ==========================================
 
-default_states = {
-    "plate_input": "",
-    "region_result": None,
-    "annotated_image": None,
-    "detections": None,
-    "last_uploaded_bytes": None
-}
+if "plate_input" not in st.session_state:
+    st.session_state["plate_input"] = ""
 
-for key, value in default_states.items():
+if "region_result" not in st.session_state:
+    st.session_state["region_result"] = None
 
-    if key not in st.session_state:
-        st.session_state[key] = value
+if "annotated_image" not in st.session_state:
+    st.session_state["annotated_image"] = None
 
+if "detections" not in st.session_state:
+    st.session_state["detections"] = None
+
+if "last_uploaded_bytes" not in st.session_state:
+    st.session_state["last_uploaded_bytes"] = None
+
+if "camera_open" not in st.session_state:
+    st.session_state["camera_open"] = False
+
+if "camera_image_bytes" not in st.session_state:
+    st.session_state["camera_image_bytes"] = None
 
 # ==========================================
 # HEADER
@@ -679,8 +686,8 @@ with col_camera:
         st.rerun()
 
 
-# Kamera hanya ditampilkan setelah tombol ditekan
-if st.session_state.camera_open:
+# Kamera hanya aktif setelah tombol ditekan
+if st.session_state.get("camera_open", False):
 
     camera_file = st.camera_input(
         "Ambil foto kendaraan",
@@ -689,8 +696,8 @@ if st.session_state.camera_open:
 
     if camera_file is not None:
 
-        st.session_state.camera_image_bytes = camera_file.getvalue()
-        st.session_state.camera_open = False
+        st.session_state["camera_image_bytes"] = camera_file.getvalue()
+        st.session_state["camera_open"] = False
         st.rerun()
 
 
@@ -738,7 +745,9 @@ if image_bytes is not None:
             st.session_state.annotated_image = None
             st.session_state.detections = None
             st.session_state.plate_input = ""
-            st.session_state.region_result = None# ==========================================
+            st.session_state.region_result = None
+            
+# ==========================================
 # TAMPILAN GAMBAR
 # HANYA DUA GAMBAR SETELAH DIPROSES
 # ==========================================
