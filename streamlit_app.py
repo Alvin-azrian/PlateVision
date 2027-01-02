@@ -656,85 +656,46 @@ st.markdown(
 
 
 # ==========================================
-# TOMBOL UPLOAD DAN KAMERA
+# UPLOAD DAN KAMERA BERSEBELAHAN
 # ==========================================
 
 col_upload, col_camera = st.columns(2, gap="medium")
 
 with col_upload:
 
-    if st.button(
-        "📁 Upload File",
-        type=(
-            "primary"
-            if st.session_state.image_source == "upload"
-            else "secondary"
-        ),
-        width="stretch",
-        key="select_upload"
-    ):
-
-        if st.session_state.image_source != "upload":
-
-            st.session_state.image_source = "upload"
-            st.session_state.last_uploaded_bytes = None
-            st.session_state.annotated_image = None
-            st.session_state.detections = None
-
-            st.rerun()
-
-
-with col_camera:
-
-    if st.button(
-        "📷 Kamera",
-        type=(
-            "primary"
-            if st.session_state.image_source == "camera"
-            else "secondary"
-        ),
-        width="stretch",
-        key="select_camera"
-    ):
-
-        if st.session_state.image_source != "camera":
-
-            st.session_state.image_source = "camera"
-            st.session_state.last_uploaded_bytes = None
-            st.session_state.annotated_image = None
-            st.session_state.detections = None
-
-            st.rerun()
-
-
-# ==========================================
-# WIDGET SESUAI PILIHAN PENGGUNA
-# ==========================================
-
-selected_file = None
-
-if st.session_state.image_source == "upload":
+    st.markdown("**📁 UPLOAD**")
 
     uploaded_file = st.file_uploader(
         "Pilih gambar kendaraan",
         type=["jpg", "jpeg", "png"],
         help="Gunakan gambar kendaraan dengan plat nomor yang terlihat jelas.",
-        key="vehicle_upload"
+        key="vehicle_upload",
+        label_visibility="collapsed"
     )
 
-    if uploaded_file is not None:
-        selected_file = uploaded_file
 
+with col_camera:
 
-elif st.session_state.image_source == "camera":
+    st.markdown("**📷 KAMERA**")
 
     camera_file = st.camera_input(
         "Ambil foto kendaraan",
-        key="vehicle_camera"
+        key="vehicle_camera",
+        label_visibility="collapsed"
     )
 
-    if camera_file is not None:
-        selected_file = camera_file
+
+# Gunakan file upload jika tersedia, jika tidak gunakan hasil kamera.
+selected_file = None
+selected_source = None
+
+if uploaded_file is not None:
+    selected_file = uploaded_file
+    selected_source = "upload"
+
+elif camera_file is not None:
+    selected_file = camera_file
+    selected_source = "camera"
 
 
 # ==========================================
@@ -765,7 +726,7 @@ if selected_file is not None:
     else:
 
         image_identifier = (
-            st.session_state.image_source.encode("utf-8")
+            selected_source.encode("utf-8")
             + b"_"
             + image_bytes
         )
