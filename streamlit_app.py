@@ -657,24 +657,17 @@ st.markdown(
 col_upload, col_camera = st.columns(2, gap="medium")
 
 with col_upload:
-
     uploaded_file = st.file_uploader(
         "Pilih gambar kendaraan",
         type=["jpg", "jpeg", "png"],
-        help="Pilih gambar kendaraan dari penyimpanan perangkat.",
         key="vehicle_upload"
     )
 
 with col_camera:
-
-    # Menyamakan posisi tombol dengan tombol Upload
-    st.markdown(
-        '<div style="height: 29px;"></div>',
-        unsafe_allow_html=True
-    )
+    st.markdown("**KAMERA**")
 
     if st.button(
-        "📷 Kamera",
+        "📷 Buka Kamera",
         key="open_camera",
         width="stretch"
     ):
@@ -683,40 +676,35 @@ with col_camera:
 
 
 # ==========================================
-# INPUT KAMERA
+# KAMERA HANYA MUNCUL SETELAH TOMBOL DITEKAN
 # ==========================================
 
 camera_file = None
 
 if st.session_state.show_camera:
 
-    st.markdown("**Ambil Foto Kendaraan**")
-
     camera_file = st.camera_input(
-        "Arahkan kamera ke plat kendaraan",
+        "Ambil foto kendaraan",
         key="vehicle_camera"
     )
 
 
 # ==========================================
-# MENENTUKAN GAMBAR YANG DIGUNAKAN
+# MENENTUKAN SUMBER GAMBAR
 # ==========================================
 
 image = None
 image_bytes = None
 
-if camera_file is not None:
-
+if st.session_state.show_camera and camera_file is not None:
     selected_file = camera_file
     source_identifier = b"KAMERA:"
 
 elif uploaded_file is not None:
-
     selected_file = uploaded_file
     source_identifier = b"UPLOAD:"
 
 else:
-
     selected_file = None
     source_identifier = b""
 
@@ -731,22 +719,14 @@ if selected_file is not None:
 
     image_identifier = source_identifier + image_bytes
 
-    file_bytes = np.frombuffer(
-        image_bytes,
-        np.uint8
-    )
+    file_bytes = np.frombuffer(image_bytes, np.uint8)
 
-    image = cv2.imdecode(
-        file_bytes,
-        cv2.IMREAD_COLOR
-    )
+    image = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR)
 
     if image is None:
-
         st.error("Gambar tidak dapat dibaca.")
 
     else:
-
         if st.session_state.last_uploaded_bytes != image_identifier:
 
             st.session_state.last_uploaded_bytes = image_identifier
@@ -754,7 +734,6 @@ if selected_file is not None:
             st.session_state.detections = None
             st.session_state.plate_input = ""
             st.session_state.region_result = None
-
 # ==========================================
 # TAMPILAN GAMBAR
 # HANYA DUA GAMBAR SETELAH DIPROSES
