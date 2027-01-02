@@ -639,9 +639,8 @@ st.markdown(
 st.divider()
 
 
-
 # ==========================================
-# UPLOAD DAN KAMERA GAMBAR KENDARAAN
+# UPLOAD GAMBAR KENDARAAN
 # ==========================================
 
 st.subheader("📷 Masukkan Gambar Kendaraan")
@@ -654,89 +653,18 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-# Tombol Upload dan Kamera berdampingan
-col_upload, col_camera = st.columns(2, gap="medium")
-
-with col_upload:
-
-    uploaded_file = st.file_uploader(
-        "Pilih gambar kendaraan",
-        type=["jpg", "jpeg", "png"],
-        help="Gunakan gambar kendaraan dengan plat nomor yang terlihat jelas.",
-        key="vehicle_upload"
-    )
-
-with col_camera:
-
-    # Tombol kamera berubah menjadi tombol tutup
-    if st.session_state.show_camera:
-
-        if st.button(
-            "✕ Tutup Kamera",
-            key="close_camera",
-            width="stretch"
-        ):
-            st.session_state.show_camera = False
-            st.rerun()
-
-    else:
-
-        if st.button(
-            "📷 Buka Kamera",
-            key="open_camera",
-            width="stretch"
-        ):
-            st.session_state.show_camera = True
-            st.rerun()
-
-
-# ==========================================
-# INPUT KAMERA
-# KAMERA HANYA MUNCUL KETIKA DIBUKA
-# ==========================================
-
-camera_file = None
-
-if st.session_state.show_camera:
-
-    camera_file = st.camera_input(
-        "Ambil foto kendaraan",
-        key="vehicle_camera"
-    )
-
-
-# ==========================================
-# MENENTUKAN SUMBER GAMBAR
-# ==========================================
+uploaded_file = st.file_uploader(
+    "Pilih gambar kendaraan",
+    type=["jpg", "jpeg", "png"],
+    help="Gunakan gambar kendaraan dengan plat nomor yang terlihat jelas."
+)
 
 image = None
 image_bytes = None
 
-if st.session_state.show_camera and camera_file is not None:
+if uploaded_file is not None:
 
-    selected_file = camera_file
-    source_identifier = b"KAMERA:"
-
-elif uploaded_file is not None:
-
-    selected_file = uploaded_file
-    source_identifier = b"UPLOAD:"
-
-else:
-
-    selected_file = None
-    source_identifier = b""
-
-
-# ==========================================
-# MEMBACA GAMBAR
-# ==========================================
-
-if selected_file is not None:
-
-    image_bytes = selected_file.getvalue()
-
-    image_identifier = source_identifier + image_bytes
+    image_bytes = uploaded_file.getvalue()
 
     file_bytes = np.frombuffer(
         image_bytes,
@@ -754,10 +682,10 @@ if selected_file is not None:
 
     else:
 
-        # Reset hasil jika gambar berubah
-        if st.session_state.last_uploaded_bytes != image_identifier:
+        # Reset hasil jika pengguna mengganti gambar
+        if st.session_state.last_uploaded_bytes != image_bytes:
 
-            st.session_state.last_uploaded_bytes = image_identifier
+            st.session_state.last_uploaded_bytes = image_bytes
             st.session_state.annotated_image = None
             st.session_state.detections = None
             st.session_state.plate_input = ""
