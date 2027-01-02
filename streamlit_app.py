@@ -691,54 +691,6 @@ if uploaded_file is not None:
             st.session_state.plate_input = ""
             st.session_state.region_result = None
 
-
-# ==========================================
-# TOMBOL BACA PLAT DARI FOTO
-# ==========================================
-
-if st.button(
-    "📷 Baca Plat dari Foto",
-    type="primary",
-    width="stretch",
-    disabled=image is None
-):
-
-    try:
-
-        with st.spinner("Memuat model YOLO dan EasyOCR..."):
-
-            model, reader, regions = load_services()
-
-        with st.spinner("Mendeteksi dan membaca plat nomor..."):
-
-            annotated, detections = detect_plates(
-                image,
-                model,
-                reader,
-                regions
-            )
-
-        st.session_state.annotated_image = annotated
-        st.session_state.detections = detections
-
-        if detections:
-
-            detected_plate = detections[0]["plate_text"]
-
-            if detected_plate:
-
-                st.session_state.plate_input = detected_plate
-                st.session_state.region_result = None
-
-        st.rerun()
-
-    except Exception as error:
-
-        st.error(
-            f"Terjadi kesalahan saat membaca foto: {error}"
-        )
-
-
 # ==========================================
 # TAMPILAN GAMBAR
 # HANYA DUA GAMBAR SETELAH DIPROSES
@@ -794,6 +746,53 @@ if image is not None:
             ),
             width="stretch"
         )
+
+# ==========================================
+# TOMBOL BACA PLAT DARI FOTO
+# ==========================================
+
+if st.button(
+    "📷 Baca Plat dari Foto",
+    type="primary",
+    width="stretch",
+    disabled=image is None
+):
+
+    try:
+
+        with st.spinner("Memuat model YOLO dan EasyOCR..."):
+
+            model, reader, regions = load_services()
+
+        with st.spinner("Mendeteksi dan membaca plat nomor..."):
+
+            annotated, detections = detect_plates(
+                image,
+                model,
+                reader,
+                regions
+            )
+
+        st.session_state.annotated_image = annotated
+        st.session_state.detections = detections
+
+        if detections:
+
+            detected_plate = detections[0]["plate_text"]
+
+            if detected_plate:
+
+                st.session_state.plate_input = detected_plate
+                st.session_state.region_result = None
+
+        st.rerun()
+
+    except Exception as error:
+
+        st.error(
+            f"Terjadi kesalahan saat membaca foto: {error}"
+        )
+
 
 
 # ==========================================
