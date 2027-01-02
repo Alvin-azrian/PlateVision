@@ -640,7 +640,7 @@ st.divider()
 
 
 # ==========================================
-# UPLOAD DAN KAMERA GAMBAR KENDARAAN
+# UPLOAD GAMBAR KENDARAAN
 # ==========================================
 
 st.subheader("📷 Masukkan Gambar Kendaraan")
@@ -653,107 +653,18 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-# Status kamera
-if "show_camera" not in st.session_state:
-    st.session_state.show_camera = False
+uploaded_file = st.file_uploader(
+    "Pilih gambar kendaraan",
+    type=["jpg", "jpeg", "png"],
+    help="Gunakan gambar kendaraan dengan plat nomor yang terlihat jelas."
+)
 
-# Upload dan tombol kamera berdampingan
-col_upload, col_camera = st.columns(2, gap="medium")
+image = None
+image_bytes = None
 
-with col_upload:
-    uploaded_file = st.file_uploader(
-        "Pilih gambar kendaraan",
-        type=["jpg", "jpeg", "png"],
-        help="Pilih gambar kendaraan dari penyimpanan perangkat.",
-        key="vehicle_upload"
-    )
-
-with col_camera:
-    st.markdown("**KAMERA**")
-
-    if not st.session_state.show_camera:
-        if st.button(
-            "📷 Buka Kamera",
-            key="open_camera",
-            width="stretch"
-        ):
-            st.session_state.show_camera = True
-            st.rerun()
-
-    else:
-        if st.button(
-            "✕ Tutup Kamera",
-            key="close_camera",
-            width="stretch"
-        ):
-            st.session_state.show_camera = False
-            st.rerun()
-
-# Kamera hanya muncul setelah tombol ditekan
-camera_file = None
-
-if st.session_state.show_camera:
-    camera_file = st.camera_input(
-        "Ambil foto plat kendaraan",
-        key="vehicle_camera"
-    )
-
-# Tentukan gambar yang digunakan
 if uploaded_file is not None:
-    selected_file = uploaded_file
-    source_identifier = b"UPLOAD:"
 
-elif camera_file is not None:
-    selected_file = camera_file
-    source_identifier = b"KAMERA:"
-
-else:
-    selected_file = None
-    source_identifier = b""
-
-# Proses gambar
-image = None
-image_bytes = None
-
-if selected_file is not None:
-
-    image_bytes = selected_file.getvalue()
-
-    image_identifier = source_identifier + image_bytes
-
-    file_bytes = np.frombuffer(
-        image_bytes,
-        np.uint8
-    )
-
-    image = cv2.imdecode(
-        file_bytes,
-        cv2.IMREAD_COLOR
-    )
-
-    if image is None:
-        st.error("Gambar tidak dapat dibaca.")
-
-    else:
-        if st.session_state.last_uploaded_bytes != image_identifier:
-
-            st.session_state.last_uploaded_bytes = image_identifier
-            st.session_state.annotated_image = None
-            st.session_state.detections = None
-            st.session_state.plate_input = ""
-            st.session_state.region_result = None
-# ==========================================
-# MEMPROSES GAMBAR
-# ==========================================
-
-image = None
-image_bytes = None
-
-if selected_file is not None:
-
-    image_bytes = selected_file.getvalue()
-
-    image_identifier = source_identifier + image_bytes
+    image_bytes = uploaded_file.getvalue()
 
     file_bytes = np.frombuffer(
         image_bytes,
@@ -772,9 +683,9 @@ if selected_file is not None:
     else:
 
         # Reset hasil jika pengguna mengganti gambar
-        if st.session_state.last_uploaded_bytes != image_identifier:
+        if st.session_state.last_uploaded_bytes != image_bytes:
 
-            st.session_state.last_uploaded_bytes = image_identifier
+            st.session_state.last_uploaded_bytes = image_bytes
             st.session_state.annotated_image = None
             st.session_state.detections = None
             st.session_state.plate_input = ""
@@ -971,7 +882,6 @@ if submit_plate:
             st.error(
                 f"Gagal memproses nomor plat: {error}"
             )
-
 
 # ==========================================
 # HASIL INFORMASI WILAYAH
