@@ -640,7 +640,7 @@ st.divider()
 
 
 # ==========================================
-# UPLOAD GAMBAR KENDARAAN
+# UPLOAD DAN KAMERA GAMBAR KENDARAAN
 # ==========================================
 
 st.subheader("📷 Masukkan Gambar Kendaraan")
@@ -653,18 +653,53 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-uploaded_file = st.file_uploader(
-    "Pilih gambar kendaraan",
-    type=["jpg", "jpeg", "png"],
-    help="Gunakan gambar kendaraan dengan plat nomor yang terlihat jelas."
-)
+# Dua pilihan sumber gambar berdampingan
+col_upload, col_camera = st.columns(2, gap="medium")
+
+with col_upload:
+
+    uploaded_file = st.file_uploader(
+        "UPLOAD",
+        type=["jpg", "jpeg", "png"],
+        help="Pilih gambar kendaraan dari penyimpanan perangkat.",
+        key="vehicle_upload"
+    )
+
+with col_camera:
+
+    camera_file = st.camera_input(
+        "KAMERA",
+        key="vehicle_camera"
+    )
+
+
+# Tentukan gambar yang akan digunakan
+# Jika kedua widget terisi, Upload diprioritaskan.
+if uploaded_file is not None:
+    selected_file = uploaded_file
+    source_identifier = b"UPLOAD:"
+
+elif camera_file is not None:
+    selected_file = camera_file
+    source_identifier = b"KAMERA:"
+
+else:
+    selected_file = None
+    source_identifier = b""
+
+
+# ==========================================
+# MEMPROSES GAMBAR
+# ==========================================
 
 image = None
 image_bytes = None
 
-if uploaded_file is not None:
+if selected_file is not None:
 
-    image_bytes = uploaded_file.getvalue()
+    image_bytes = selected_file.getvalue()
+
+    image_identifier = source_identifier + image_bytes
 
     file_bytes = np.frombuffer(
         image_bytes,
@@ -683,9 +718,9 @@ if uploaded_file is not None:
     else:
 
         # Reset hasil jika pengguna mengganti gambar
-        if st.session_state.last_uploaded_bytes != image_bytes:
+        if st.session_state.last_uploaded_bytes != image_identifier:
 
-            st.session_state.last_uploaded_bytes = image_bytes
+            st.session_state.last_uploaded_bytes = image_identifier
             st.session_state.annotated_image = None
             st.session_state.detections = None
             st.session_state.plate_input = ""
@@ -882,6 +917,7 @@ if submit_plate:
             st.error(
                 f"Gagal memproses nomor plat: {error}"
             )
+
 
 # ==========================================
 # HASIL INFORMASI WILAYAH
