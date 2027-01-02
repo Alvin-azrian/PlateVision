@@ -611,7 +611,8 @@ default_states = {
     "region_result": None,
     "annotated_image": None,
     "detections": None,
-    "last_uploaded_bytes": None
+    "last_uploaded_bytes": None,
+    "image_source": "upload"
 }
 
 for key, value in default_states.items():
@@ -640,7 +641,7 @@ st.divider()
 
 
 # ==========================================
-# UPLOAD DAN KAMERA GAMBAR KENDARAAN
+# PILIH SUMBER GAMBAR
 # ==========================================
 
 st.subheader("📷 Masukkan Gambar Kendaraan")
@@ -653,22 +654,92 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-uploaded_file = st.file_uploader(
-    "Pilih gambar kendaraan",
-    type=["jpg", "jpeg", "png"],
-    help="Gunakan gambar kendaraan dengan plat nomor yang terlihat jelas."
-)
 
-camera_file = st.camera_input(
-    "Atau ambil foto langsung menggunakan kamera"
-)
+# ==========================================
+# TOMBOL UPLOAD DAN KAMERA
+# ==========================================
 
-# Foto kamera diprioritaskan jika tersedia.
-selected_file = (
-    camera_file
-    if camera_file is not None
-    else uploaded_file
-)
+col_upload, col_camera = st.columns(2, gap="medium")
+
+with col_upload:
+
+    if st.button(
+        "📁 Upload File",
+        type=(
+            "primary"
+            if st.session_state.image_source == "upload"
+            else "secondary"
+        ),
+        width="stretch",
+        key="select_upload"
+    ):
+
+        if st.session_state.image_source != "upload":
+
+            st.session_state.image_source = "upload"
+            st.session_state.last_uploaded_bytes = None
+            st.session_state.annotated_image = None
+            st.session_state.detections = None
+
+            st.rerun()
+
+
+with col_camera:
+
+    if st.button(
+        "📷 Kamera",
+        type=(
+            "primary"
+            if st.session_state.image_source == "camera"
+            else "secondary"
+        ),
+        width="stretch",
+        key="select_camera"
+    ):
+
+        if st.session_state.image_source != "camera":
+
+            st.session_state.image_source = "camera"
+            st.session_state.last_uploaded_bytes = None
+            st.session_state.annotated_image = None
+            st.session_state.detections = None
+
+            st.rerun()
+
+
+# ==========================================
+# WIDGET SESUAI PILIHAN PENGGUNA
+# ==========================================
+
+selected_file = None
+
+if st.session_state.image_source == "upload":
+
+    uploaded_file = st.file_uploader(
+        "Pilih gambar kendaraan",
+        type=["jpg", "jpeg", "png"],
+        help="Gunakan gambar kendaraan dengan plat nomor yang terlihat jelas.",
+        key="vehicle_upload"
+    )
+
+    if uploaded_file is not None:
+        selected_file = uploaded_file
+
+
+elif st.session_state.image_source == "camera":
+
+    camera_file = st.camera_input(
+        "Ambil foto kendaraan",
+        key="vehicle_camera"
+    )
+
+    if camera_file is not None:
+        selected_file = camera_file
+
+
+# ==========================================
+# PROSES GAMBAR DAN DETEKSI OTOMATIS
+# ==========================================
 
 image = None
 image_bytes = None
@@ -693,10 +764,17 @@ if selected_file is not None:
 
     else:
 
-        # Deteksi otomatis hanya ketika foto baru dimasukkan.
-        if st.session_state.last_uploaded_bytes != image_bytes:
+        image_identifier = (
+            st.session_state.image_source.encode("utf-8")
+            + b"_"
+            + image_bytes
+        )
 
-            st.session_state.last_uploaded_bytes = image_bytes
+        # Proses hanya jika gambar baru dimasukkan
+        if st.session_state.last_uploaded_bytes != image_identifier:
+
+            st.session_state.last_uploaded_bytes = image_identifier
+
             st.session_state.annotated_image = None
             st.session_state.detections = None
             st.session_state.plate_input = ""
@@ -704,7 +782,9 @@ if selected_file is not None:
 
             try:
 
-                with st.spinner("Memuat model YOLO dan EasyOCR..."):
+                with st.spinner(
+                    "Memuat model YOLO dan EasyOCR..."
+                ):
 
                     model, reader, regions = load_services()
 
@@ -756,7 +836,6 @@ if selected_file is not None:
 
 # ==========================================
 # TOMBOL BACA PLAT DARI FOTO
-# TETAP TERSEDIA UNTUK MEMBACA ULANG
 # ==========================================
 
 if st.button(
