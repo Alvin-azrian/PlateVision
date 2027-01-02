@@ -653,28 +653,52 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-# Dua pilihan sumber gambar berdampingan
+# Status kamera
+if "show_camera" not in st.session_state:
+    st.session_state.show_camera = False
+
+# Upload dan tombol kamera berdampingan
 col_upload, col_camera = st.columns(2, gap="medium")
 
 with col_upload:
-
     uploaded_file = st.file_uploader(
-        "UPLOAD",
+        "Pilih gambar kendaraan",
         type=["jpg", "jpeg", "png"],
         help="Pilih gambar kendaraan dari penyimpanan perangkat.",
         key="vehicle_upload"
     )
 
 with col_camera:
+    st.markdown("**KAMERA**")
 
+    if not st.session_state.show_camera:
+        if st.button(
+            "📷 Buka Kamera",
+            key="open_camera",
+            width="stretch"
+        ):
+            st.session_state.show_camera = True
+            st.rerun()
+
+    else:
+        if st.button(
+            "✕ Tutup Kamera",
+            key="close_camera",
+            width="stretch"
+        ):
+            st.session_state.show_camera = False
+            st.rerun()
+
+# Kamera hanya muncul setelah tombol ditekan
+camera_file = None
+
+if st.session_state.show_camera:
     camera_file = st.camera_input(
-        "KAMERA",
+        "Ambil foto plat kendaraan",
         key="vehicle_camera"
     )
 
-
-# Tentukan gambar yang akan digunakan
-# Jika kedua widget terisi, Upload diprioritaskan.
+# Tentukan gambar yang digunakan
 if uploaded_file is not None:
     selected_file = uploaded_file
     source_identifier = b"UPLOAD:"
@@ -687,7 +711,37 @@ else:
     selected_file = None
     source_identifier = b""
 
+# Proses gambar
+image = None
+image_bytes = None
 
+if selected_file is not None:
+
+    image_bytes = selected_file.getvalue()
+
+    image_identifier = source_identifier + image_bytes
+
+    file_bytes = np.frombuffer(
+        image_bytes,
+        np.uint8
+    )
+
+    image = cv2.imdecode(
+        file_bytes,
+        cv2.IMREAD_COLOR
+    )
+
+    if image is None:
+        st.error("Gambar tidak dapat dibaca.")
+
+    else:
+        if st.session_state.last_uploaded_bytes != image_identifier:
+
+            st.session_state.last_uploaded_bytes = image_identifier
+            st.session_state.annotated_image = None
+            st.session_state.detections = None
+            st.session_state.plate_input = ""
+            st.session_state.region_result = None
 # ==========================================
 # MEMPROSES GAMBAR
 # ==========================================
