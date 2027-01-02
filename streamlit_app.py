@@ -640,7 +640,7 @@ st.divider()
 
 
 # ==========================================
-# UPLOAD GAMBAR KENDARAAN
+# UPLOAD DAN KAMERA GAMBAR KENDARAAN
 # ==========================================
 
 st.subheader("📷 Masukkan Gambar Kendaraan")
@@ -648,23 +648,73 @@ st.subheader("📷 Masukkan Gambar Kendaraan")
 st.markdown(
     '<div class="section-description">'
     'Unggah gambar kendaraan untuk membaca nomor plat secara otomatis. '
-    'Kamu juga bisa melewati bagian ini dan mengetik nomor plat secara manual.'
+    'Kamu juga bisa menggunakan kamera atau mengetik nomor plat secara manual.'
     '</div>',
     unsafe_allow_html=True
 )
 
-uploaded_file = st.file_uploader(
-    "Pilih gambar kendaraan",
-    type=["jpg", "jpeg", "png"],
-    help="Gunakan gambar kendaraan dengan plat nomor yang terlihat jelas."
-)
+col_upload, col_camera = st.columns(2, gap="medium")
+
+uploaded_file = None
+
+with col_upload:
+
+    uploaded_file = st.file_uploader(
+        "Pilih gambar kendaraan",
+        type=["jpg", "jpeg", "png"],
+        help="Gunakan gambar kendaraan dengan plat nomor yang terlihat jelas."
+    )
+
+with col_camera:
+
+    st.markdown("**KAMERA**")
+
+    if st.button(
+        "📷 Buka Kamera",
+        key="open_camera",
+        width="stretch"
+    ):
+        st.session_state.camera_open = True
+        st.session_state.camera_image_bytes = None
+        st.rerun()
+
+
+# Kamera hanya ditampilkan setelah tombol ditekan
+if st.session_state.camera_open:
+
+    camera_file = st.camera_input(
+        "Ambil foto kendaraan",
+        key="vehicle_camera"
+    )
+
+    if camera_file is not None:
+
+        st.session_state.camera_image_bytes = camera_file.getvalue()
+        st.session_state.camera_open = False
+        st.rerun()
+
+
+# ==========================================
+# MEMILIH SUMBER GAMBAR
+# ==========================================
 
 image = None
 image_bytes = None
 
-if uploaded_file is not None:
+if st.session_state.camera_image_bytes is not None:
+
+    image_bytes = st.session_state.camera_image_bytes
+
+elif uploaded_file is not None:
 
     image_bytes = uploaded_file.getvalue()
+
+
+# ==========================================
+# MEMBACA GAMBAR
+# ==========================================
+
+if image_bytes is not None:
 
     file_bytes = np.frombuffer(
         image_bytes,
@@ -682,16 +732,13 @@ if uploaded_file is not None:
 
     else:
 
-        # Reset hasil jika pengguna mengganti gambar
         if st.session_state.last_uploaded_bytes != image_bytes:
 
             st.session_state.last_uploaded_bytes = image_bytes
             st.session_state.annotated_image = None
             st.session_state.detections = None
             st.session_state.plate_input = ""
-            st.session_state.region_result = None
-
-# ==========================================
+            st.session_state.region_result = None# ==========================================
 # TAMPILAN GAMBAR
 # HANYA DUA GAMBAR SETELAH DIPROSES
 # ==========================================
