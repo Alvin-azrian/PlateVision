@@ -640,7 +640,7 @@ st.divider()
 
 
 # ==========================================
-# UPLOAD GAMBAR KENDARAAN
+# UPLOAD DAN KAMERA GAMBAR KENDARAAN
 # ==========================================
 
 st.subheader("📷 Masukkan Gambar Kendaraan")
@@ -659,12 +659,23 @@ uploaded_file = st.file_uploader(
     help="Gunakan gambar kendaraan dengan plat nomor yang terlihat jelas."
 )
 
+camera_file = st.camera_input(
+    "Atau ambil foto langsung menggunakan kamera"
+)
+
+# Foto kamera diprioritaskan jika tersedia.
+selected_file = (
+    camera_file
+    if camera_file is not None
+    else uploaded_file
+)
+
 image = None
 image_bytes = None
 
-if uploaded_file is not None:
+if selected_file is not None:
 
-    image_bytes = uploaded_file.getvalue()
+    image_bytes = selected_file.getvalue()
 
     file_bytes = np.frombuffer(
         image_bytes,
@@ -682,7 +693,7 @@ if uploaded_file is not None:
 
     else:
 
-        # Reset hasil jika pengguna mengganti gambar
+        # Deteksi otomatis hanya ketika foto baru dimasukkan.
         if st.session_state.last_uploaded_bytes != image_bytes:
 
             st.session_state.last_uploaded_bytes = image_bytes
@@ -691,9 +702,61 @@ if uploaded_file is not None:
             st.session_state.plate_input = ""
             st.session_state.region_result = None
 
+            try:
+
+                with st.spinner("Memuat model YOLO dan EasyOCR..."):
+
+                    model, reader, regions = load_services()
+
+                with st.spinner(
+                    "Mendeteksi dan membaca plat nomor secara otomatis..."
+                ):
+
+                    annotated, detections = detect_plates(
+                        image,
+                        model,
+                        reader,
+                        regions
+                    )
+
+                st.session_state.annotated_image = annotated
+                st.session_state.detections = detections
+
+                if detections:
+
+                    detected_plate = detections[0]["plate_text"]
+
+                    if detected_plate:
+
+                        st.session_state.plate_input = detected_plate
+
+                        st.success(
+                            f"Plat berhasil dibaca: {detected_plate}"
+                        )
+
+                    else:
+
+                        st.warning(
+                            "Plat terdeteksi, tetapi tulisannya belum terbaca jelas."
+                        )
+
+                else:
+
+                    st.warning(
+                        "Plat nomor tidak ditemukan. "
+                        "Silakan gunakan foto yang lebih jelas."
+                    )
+
+            except Exception as error:
+
+                st.error(
+                    f"Terjadi kesalahan saat membaca foto: {error}"
+                )
+
 
 # ==========================================
 # TOMBOL BACA PLAT DARI FOTO
+# TETAP TERSEDIA UNTUK MEMBACA ULANG
 # ==========================================
 
 if st.button(
@@ -882,6 +945,7 @@ if submit_plate:
             st.error(
                 f"Gagal memproses nomor plat: {error}"
             )
+
 
 # ==========================================
 # HASIL INFORMASI WILAYAH
